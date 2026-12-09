@@ -957,11 +957,14 @@ function makeBear(sharedModel){
 
 let level=1;
 const pack=[];
+let packSide=1;
 function activeBearCount(){return demo?1:level;}
 function createPursuer(index,bear){
  bear.root.userData.number=index+1;
  const bearPoint=new T.Vector2(),bearStart=new T.Vector2(),bearEntry=new T.Vector2();
  const bearTarget=new T.Vector2(),bearMotion=new T.Vector2();
+ const approach=new T.Vector2(),interceptPoint=new T.Vector2();
+ let rethinkIn=0;
  let stoppedFor=0,attackReach=0;
  let bearFrame=0,bearTurn=0,bearPace=0,bearRest=0;
  let bearMode='woods',bearTime=0,bearWait=6,bearYaw=0,bearStride=0,bearSpeed=0,bearSeat=0,watchBear=0;
@@ -969,18 +972,19 @@ function createPursuer(index,bear){
   bearMode=mode;bearTime=0;bear.root.userData.activity=mode;
  }
  function resetBear(){
+  rethinkIn=0;
   const wait=6;bearPoint.set(0,0);bearYaw=0;
   stoppedFor=attackReach=0;bearState('woods');bearWait=wait;bearTrail.length=0;bearTurn=bearPace=bearRest=0;bearFrame=0;bear.root.visible=false;bearSpeed=bearSeat=watchBear=bearStride=0;bearMotion.set(0,0);
  }
  function startBear(){
   if(bearMode!=='woods')return;
-  if(activeBearCount()>1){
-   // Stagger the first pair across the route to the cabin; spread later bears around the lake.
-   const angle=index===0?.65:index===1?-1.82:(index-2)*2.39996+2.2;
-   const ring=index===1?.68:.74+.13*Math.sin(index*.84);
+  if(!demo){
+   // Measure the starting lanes from the cabin shore, on opposite sides of the escape route.
+   const forward=shoreAngle(cabinGuardPost.x,cabinGuardPost.y);
+   const lane=index===0?1.15:index===2?-1.72:index===3?2.96:2.96+(index-3)*2.39996;
    if(index===1)bearPoint.copy(cabinGuardPost);
-   else if(index===2)bearPoint.copy(shore(shoreAngle(-440,-475),.82));
-   else bearPoint.copy(shore(angle,ring));
+   else bearPoint.copy(shore(forward+packSide*lane,index===0?.66:.77));
+   constrain(bearPoint,cabinSafeRink);
    bearYaw=Math.atan2(skater.x-bearPoint.x,skater.y-bearPoint.y);
    bear.root.visible=true;bearState('chase');bearStride=index*2.13;animateBear();return;
   }
@@ -1062,10 +1066,29 @@ function createPursuer(index,bear){
   }
   constrain(bearTarget,rink);
  }
+ function aimAcrossIce(dt,speed,hard){
+  rethinkIn-=dt;
+  if(rethinkIn<=0){
+   const range=bearPoint.distanceTo(skater);
+   const flank=index===0?1:index===2?-1:index>3?(index%2?1:-1):0;
+   const spread=smooth(100,390,range);
+   if(speed>10)approach.copy(velocity).multiplyScalar(1/speed);
+   else approach.set(Math.sin(heading),Math.cos(heading));
+   // Lead the glide. Wide lanes close near contact, and a committed bear can be wrong-footed.
+   const lead=Math.min(hard?1.35:1.05,range/(hard?345:370))*(index===3?.25:1);
+   const offset=packSide*flank*spread*(hard?148:105);
+   interceptPoint.copy(skater).addScaledVector(velocity,lead);
+   interceptPoint.x-=approach.y*offset;
+   interceptPoint.y+=approach.x*offset;
+   constrain(interceptPoint,cabinSafeRink);
+   rethinkIn=(hard?.21:.32)+.17*spread+.025*(index%4);
+  }
+  bearTarget.copy(interceptPoint);trailDirection.set(0,0);
+ }
  function stepBear(dt,speed){
   const hard=activeBearCount()>=3;
   const exposed=phase==='skating'&&hasMoved&&!demo;
-  if(activeBearCount()>1&&!hasMoved&&phase==='skating')return;
+  if(!demo&&!hasMoved&&phase==='skating')return;
   stoppedFor=exposed&&speed<20?stoppedFor+dt:0;
   if(bearMode==='charge'&&(!exposed||speed>=90)){
    bearRest=0;bearState('chase');
@@ -1079,15 +1102,8 @@ function createPursuer(index,bear){
   }
   const charging=bearMode==='charge';
   if(charging){bearTarget.copy(skater);trailDirection.set(0,0);}
-  else if(hard&&phase==='skating'&&index===0){
-   bearTarget.copy(skater);trailDirection.set(0,0);
-  }else if(phase==='skating'&&index>0){
-   // Aim ahead and to alternating sides so each approach leaves a different escape route.
-   const side=(index%2?1:-1)*(32+16*(index%3));
-   const lead=(hard?.70:.48)+.12*(index%4);
-   bearTarget.set(skater.x+velocity.x*lead+Math.cos(heading)*side,skater.y+velocity.y*lead-Math.sin(heading)*side);
-   constrain(bearTarget,rink);trailDirection.set(0,0);
-  }else if(phase==='skating')bearFollowTarget();
+  else if(phase==='skating'&&!demo)aimAcrossIce(dt,speed,hard);
+  else if(phase==='skating')bearFollowTarget();
   else {bearTarget.set(landing.x*.95,mix(lakeCenterZ,landing.y,.95));bearTarget.x+=Math.sin(index*2.4)*Math.sqrt(index)*76;
    bearTarget.y+=Math.abs(Math.cos(index*2.4))*Math.sqrt(index)*70;constrain(bearTarget,rink);trailDirection.set(0,0);}
   if(bearMode==='woods'){
@@ -1105,7 +1121,7 @@ function createPursuer(index,bear){
    else bearTarget.sub(cabinGuardPost).clampLength(0,hard?193:155).add(cabinGuardPost);
    trailDirection.set(0,0);
   }
-  if(hasGuard)constrain(bearTarget,cabinSafeRink);
+  if(!demo)constrain(bearTarget,cabinSafeRink);
   const dx=bearTarget.x-bearPoint.x,dz=bearTarget.y-bearPoint.y,gap=Math.hypot(dx,dz);
   const onLake=bearMode!=='entry',resting=!charging&&onLake&&gap<8&&speed<6&&dogPace<8;
   if(bearMode==='seated'&&(speed>15||dogPace>25||gap>110))bearState('rise');
@@ -1122,7 +1138,7 @@ function createPursuer(index,bear){
   bearYaw+=rate*dt;bearTurn=mix(bearTurn,rate,1-Math.exp(-dt*8));
   const trailSpeed=dogPace*Math.max(0,(dx*trailDirection.x+dz*trailDirection.y)/Math.max(1,gap));
   // A flanking bear can cut across the route, but a skater at full speed can outrun it.
-  const chaseLimit=hard?(index===0?312:298):index===0?470:250;
+  const chaseLimit=demo?470:hard?(index===3?332:314):index===1?265:287;
   const demand=charging?mix(180,535,smooth(40,170,gap)):onLake?Math.min(chaseLimit,Math.max(0,gap-1.4)*4.3+trailSpeed*.54*smooth(6,55,gap)):187;
   const pace=(resting||presit||(guarding&&gap<2)?0:demand)*(1-bearSeat)*(.14+.86*Math.max(0,Math.cos(turn)));
   bearSpeed+=clamp(pace-bearSpeed,-880*dt,720*dt);
@@ -1131,7 +1147,7 @@ function createPursuer(index,bear){
   bearMotion.y=mix(bearMotion.y,mix(Math.cos(bearYaw)*bearSpeed,dz*4.9,settle)*(1-bearSeat),ease);
   if(resting&&bearMotion.lengthSq()<2)bearMotion.set(0,0);
   bearLast.copy(bearPoint);bearPoint.addScaledVector(bearMotion,dt);
-  if(onLake)constrain(bearPoint,hasGuard?cabinSafeRink:rink,bearMotion);
+  if(onLake)constrain(bearPoint,demo?rink:cabinSafeRink,bearMotion);
   if(!onLake&&gap<22)bearState('chase');
   bearPace=mix(bearPace,bearLast.distanceTo(bearPoint)/dt,1-Math.exp(-dt*14));
   const together=onLake?1-smooth(220,455,bearPoint.distanceTo(skater)):0;
@@ -1142,7 +1158,7 @@ function createPursuer(index,bear){
   const targetReach=charging?(1-smooth(42,135,gap))*smooth(0,.24,bearTime):0;
   attackReach=mix(attackReach,targetReach,1-Math.exp(-dt*19));
   animateBear();
-  const intercept=exposed&&(index>0||hard)&&onLake&&bearTime>(hard?.65:.95);
+  const intercept=exposed&&onLake&&bearTime>(hard?.65:.95);
   if((charging&&bearTime>=.23)||intercept){
    // Contact is at the front of the model, measured after this frame’s movement.
    const dx=skater.x-bearPoint.x,dz=skater.y-bearPoint.y;
@@ -1168,10 +1184,11 @@ function createPursuer(index,bear){
 let nearestBear;
 function resetPack(){
  const count=activeBearCount();
+ if(!demo)packSide=Math.random()<.5?-1:1;
  while(pack.length<count)pack.push(createPursuer(pack.length,makeBear(pack[0]?.bear)));
  for(let i=0;i<pack.length;i++){
   pack[i].reset();
-  if(count>1&&i<count)pack[i].start();
+  if(!demo&&i<count)pack[i].start();
  }
  nearestBear=pack[0];
 }

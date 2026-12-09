@@ -6,6 +6,6 @@ Un jeu de patinage en 3D. Rejoins le chalet avec ton chien avant que les ours te
 
 Utilise les flèches, WASD ou ZQSD pour patiner. Espace freine. Glisse la souris pour tourner la caméra et utilise la molette pour zoomer. Sur écran tactile, glisse à gauche pour patiner et à droite pour tourner la caméra.
 
-Chaque passage au chalet débloque le niveau suivant et ajoute un ours. Dès le niveau 3, l’un te poursuit directement, un autre garde le chalet et le troisième essaie de te couper la route. Si tu perds, tu peux réessayer le même niveau.
+Chaque passage au chalet débloque le niveau suivant et ajoute un ours. Dès le premier niveau, Ron anticipe ta trajectoire. Au niveau 2, un deuxième ours garde la rive du chalet. Au niveau 3, deux ours entrent par des côtés opposés pendant que le garde surveille l’arrivée. Tu peux feinter en changeant de direction après leur engagement. Si tu perds, tu peux réessayer le même niveau.
 
 Le jeu tient dans `index.html` et fonctionne aussi en ouvrant le fichier localement dans un navigateur compatible WebGL. Les effets sonores ont été créés avec [Earshot](https://github.com/Leonxlnx/earshot).
