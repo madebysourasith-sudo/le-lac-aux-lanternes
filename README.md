@@ -1,8 +1,10 @@
-# Le lac aux lanternes
+# RUN! The Bears Forgot to Hibernate
 
 Un jeu de patinage en 3D. Rejoins le chalet avec ton chien avant que les ours te rattrapent.
 
 [Jouer dans le navigateur](https://madebysourasith-sudo.github.io/le-lac-aux-lanternes/)
+
+Choisis Maya, Eli ou Jo, puis Maple ou Koda. Clique sur **Start skating** pour entrer sur la glace.
 
 Utilise les flèches, WASD ou ZQSD pour patiner. Espace freine. Glisse la souris pour tourner la caméra et utilise la molette pour zoomer. Sur écran tactile, glisse à gauche pour patiner et à droite pour tourner la caméra.
 
