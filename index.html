@@ -25,15 +25,19 @@ main:is([data-phase=lost],[data-phase=sheltered]) #mission{font:700 clamp(25px,4
 #waypoint{position:absolute;transform:translate(-50%,calc(-100% - 8px));border-radius:6px;padding:3px 8px;background:#28221be3;color:#ffedcc;font-size:11px;font-weight:700;pointer-events:none}
 #waypoint::after{content:"";position:absolute;left:calc(50% - 4px);bottom:-7px;border:4px solid transparent;border-top-color:#28221be3}
 .paused #waypoint{display:none}#stick{position:absolute;width:80px;height:80px;transform:translate(-50%,-50%);border:1.5px solid #fffaf0c9;border-radius:50%;background:#73627922;display:grid;place-items:center;pointer-events:none}#stick i{width:26px;height:26px;border-radius:50%;background:#fff6e9c7}
+#throw-stick,#field-status{position:absolute;z-index:3;border-radius:20px;background:#19242dea;border:1px solid #e6cb925e;color:#fff0cd;font-size:13px;font-weight:650}
+#throw-stick{right:max(16px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));min-height:46px;padding:8px 18px;touch-action:manipulation}
+#field-status{left:max(16px,env(safe-area-inset-left));top:max(57px,calc(env(safe-area-inset-top) + 42px));padding:5px 12px;pointer-events:none}
+.paused #throw-stick,.paused #field-status{display:none}
 #problem:not(:empty){position:absolute;inset:40% 8% auto;text-align:center;background:#23292f;padding:14px}
 </style></head><body><main>
 <canvas tabindex="0" aria-label="Le lac aux lanternes skating game" aria-describedby="mission start-hint"></canvas>
-<span id="level"></span>
+<span id="level"></span><span id="field-status" role="status" hidden></span><button type="button" id="throw-stick" hidden>Throw stick<span class="keyboard"> · F</span></button>
 <button id="pause" type="button" aria-controls="settings" aria-expanded="false" aria-label="Pause and open menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/><path class="play" d="m6 3 15 9-15 9z"/></svg></button>
 <section id="settings" aria-label="Pause menu" hidden><h2>Paused</h2>
 <nav aria-label="Game options"><button id="view" type="button">Camera · Follow skater</button><button id="resolution" type="button" aria-pressed="false">Resolution · Auto</button><button id="sound" type="button">Sound · On</button><button id="replay" type="button">Restart level</button><button id="mode" type="button">Watch demo</button></nav>
 <label id="forest-picker">Trees <select id="forest-style"><option value="tripo">Tripo firs</option><option value="original">Original firs</option></select></label>
-<p id="hint"><span class="keyboard">Arrow keys or WASD to skate. Space to brake. Drag to orbit and scroll to zoom. Esc to resume.</span><span class="finger">Drag on the left to skate and on the right to orbit. Tap the play icon to resume.</span></p></section>
+<p id="hint"><span class="keyboard">Arrow keys or WASD to skate. Space to brake. Drag to orbit and scroll to zoom. Esc to resume.</span><span class="finger">Drag on the left to skate and on the right to orbit. Tap the play icon to resume.</span></p><p id="field-help">Skate through a golden bolt for speed. Pick up a branch, then throw it to send your dog after it. Watch for cracks where bears bunch up.</p></section>
 <div id="objective"><h1 lang="fr">Le lac aux lanternes</h1><p id="mission" role="status"></p><p id="start-hint"><span class="keyboard">Arrow keys or WASD to skate</span><span class="finger">Drag on the left to skate</span></p><button id="again" type="button" hidden>Try again</button></div>
 <span id="waypoint" aria-hidden="true" hidden>Cabin</span><div id="stick" hidden><i></i></div><div id="problem" role="status"></div><noscript>Enable JavaScript to skate.</noscript></main>
 <script>/**
@@ -526,7 +530,7 @@ const mirrorTarget=new T.WebGLRenderTarget(640,400,{minFilter:T.LinearFilter,mag
 const iceUniforms={reflection:{value:mirrorTarget.texture},textureData:{value:iceDetail},grainMap:{value:materialMap('iceGrain',true,false)},screenSize:{value:new T.Vector2(1,1)}};
 const iceMat=new T.ShaderMaterial({uniforms:iceUniforms,side:T.DoubleSide,
  vertexShader:`attribute float rim;varying float edge;varying vec3 world;void main(){edge=rim;world=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D reflection,textureData,grainMap;uniform vec2 screenSize;varying vec3 world;varying float edge;
+ fragmentShader:`uniform sampler2D reflection,textureData,grainMap;uniform vec2 screenSize;uniform vec3 holes[3];uniform float waterTime;varying vec3 world;varying float edge;
  void main(){
  vec2 uv=world.xz/893.;vec3 ice=texture2D(textureData,uv+.51).rgb;
  vec3 fine=texture2D(textureData,mat2(.66,-.75,.75,.66)*uv*2.8).rgb;
@@ -543,6 +547,17 @@ const iceMat=new T.ShaderMaterial({uniforms:iceUniforms,side:T.DoubleSide,
  vec3 surface=mix(deep,reflected,clamp(.22+.60*fresnel-.38*frost,.08,.86));
  surface=mix(surface,vec3(.50,.57,.61),frost*.57);
  float marks=(ice.r*.91+fine.r*.32+ice.b*.9+fine.b*.37);surface+=vec3(.29,.33,.37)*marks+mineral*vec3(.065,.064,.066);
+ for(int i=0;i<3;i++){
+  if(holes[i].z<=0.)continue;
+  vec2 delta=world.xz-holes[i].xy;float radius=length(delta);
+  if(radius>holes[i].z+10.)continue;
+  float a=atan(delta.y,delta.x+.00001);
+  float border=holes[i].z*(.97+.047*sin(5.*a)+.036*cos(9.*a)) - radius;
+  float wave=sin(radius*.36-waterTime*4.+sin(delta.x*.058))*cos(delta.y*.09+waterTime);
+  vec3 water=mix(vec3(.009,.038,.054),texture2D(reflection,clamp(screen+vec2(wave,-wave)*.011,.002,.998)).rgb,.18+.17*fresnel);
+  surface=mix(surface,water+vec3(.015)*wave,smoothstep(-.8,.8,border));
+  surface+=vec3(.27,.36,.39)*(1.-smoothstep(.7,3.6,abs(border)));
+ }
  gl_FragColor=vec4(surface,1.);
  #include <encodings_fragment>
  }`});
@@ -910,6 +925,14 @@ function followSkater(dt,speed){
  }
  const side=34-17*pace;
  dogGoal.x+=tz*side-remaining*tx;dogGoal.y-=tx*side+remaining*tz;
+ const fetching=fetchPhase==='out'||fetchPhase==='distract';
+ if(fetching){
+  dogGoal.copy(throwEnd);speed=0;
+  if(fetchPhase==='distract'){
+   dogGoal.x+=48*Math.sin(dogHeading+1.2);dogGoal.y+=48*Math.cos(dogHeading+1.2);
+  }
+ }else if(fetchPhase==='return'){dogGoal.copy(skater);}
+ if(!demo)steerAroundWater(dogPoint,dogGoal,10);
  constrain(dogGoal,rink);
  const dx=dogGoal.x-dogPoint.x,dz=dogGoal.y-dogPoint.y,gap=Math.hypot(dx,dz);
  const arriving=gap<2.4&&speed<2;
@@ -923,7 +946,7 @@ function followSkater(dt,speed){
  dogHeading+=dogYawRate*dt;
  const grip=.24+.76*Math.max(0,Math.cos(turn));
  const trailSpeed=speed*Math.max(0,(dx*tx+dz*tz)/Math.max(1,gap));
- const demand=arriving?0:Math.min(440,Math.max(0,gap-1)*6.25+trailSpeed*.72*smooth(4,48,gap))*grip;
+ const demand=arriving?0:Math.min(fetchPhase==='return'||boostTime>0?615:440,Math.max(0,gap-1)*6.25+trailSpeed*.72*smooth(4,48,gap))*grip;
  const acceleration=clamp((demand*(1-nearestBear.watching)-dogSpeed)*5.8,-810,760);
  dogSpeed=Math.max(0,dogSpeed+acceleration*dt);
  // Short placement steps at the stop let the body face the skater while the feet settle.
@@ -935,7 +958,7 @@ function followSkater(dt,speed){
  dogMotion.y=mix(dogMotion.y,stepZ,traction);
  previousDogPoint.copy(dogPoint);
  if(arriving&&dogSpeed<2){dogSpeed=0;dogMotion.set(0,0);}
- dogPoint.addScaledVector(dogMotion,dt);constrain(dogPoint,rink,dogMotion);
+ dogPoint.addScaledVector(dogMotion,dt);constrain(dogPoint,rink,dogMotion);if(!demo)keepOnIce(dogPoint,8);
  const measured=dogPoint.distanceTo(previousDogPoint)/dt,oldPace=dogPace;
  dogPace=mix(dogPace,measured,1-Math.exp(-dt*15));
  dogDrive=mix(dogDrive,(dogPace-oldPace)/dt,1-Math.exp(-dt*7));
@@ -1089,8 +1112,9 @@ function createPursuer(index,bear){
   const hard=activeBearCount()>=3;
   const exposed=phase==='skating'&&hasMoved&&!demo;
   if(!demo&&!hasMoved&&phase==='skating')return;
-  stoppedFor=exposed&&speed<20?stoppedFor+dt:0;
-  if(bearMode==='charge'&&(!exposed||speed>=90)){
+  const lured=exposed&&distractedAt(bearPoint);
+  stoppedFor=exposed&&!lured&&speed<20?stoppedFor+dt:0;
+  if(bearMode==='charge'&&(!exposed||lured||speed>=90)){
    bearRest=0;bearState('chase');
 
   }
@@ -1101,7 +1125,14 @@ function createPursuer(index,bear){
    }
   }
   const charging=bearMode==='charge';
-  if(charging){bearTarget.copy(skater);trailDirection.set(0,0);}
+  if(lured){
+   // Turn toward the decoy and pull up short of the dog.
+   const focus=fetchPhase==='distract'?dogPoint:throwEnd;
+   approach.copy(bearPoint).sub(focus);
+   if(approach.lengthSq()<1)approach.set(Math.sin(bearYaw),Math.cos(bearYaw));
+   bearTarget.copy(focus).addScaledVector(approach.normalize(),80+9*(index%3));trailDirection.set(0,0);
+  }
+  else if(charging){bearTarget.copy(skater);trailDirection.set(0,0);}
   else if(phase==='skating'&&!demo)aimAcrossIce(dt,speed,hard);
   else if(phase==='skating')bearFollowTarget();
   else {bearTarget.set(landing.x*.95,mix(lakeCenterZ,landing.y,.95));bearTarget.x+=Math.sin(index*2.4)*Math.sqrt(index)*76;
@@ -1114,14 +1145,14 @@ function createPursuer(index,bear){
   bearTime+=dt;
   if(bearMode==='entry')bearTarget.copy(bearEntry);
   const hasGuard=activeBearCount()>=2;
-  const guarding=hasGuard&&index===1&&phase==='skating';
+  const guarding=hasGuard&&!lured&&index===1&&phase==='skating';
   if(guarding){
    const radius=hard?345:290;
    if(skater.distanceToSquared(cabinGuardPost)>radius*radius)bearTarget.copy(cabinGuardPost);
    else bearTarget.sub(cabinGuardPost).clampLength(0,hard?193:155).add(cabinGuardPost);
    trailDirection.set(0,0);
   }
-  if(!demo)constrain(bearTarget,cabinSafeRink);
+  if(!demo){steerAroundWater(bearPoint,bearTarget,31);constrain(bearTarget,cabinSafeRink);}
   const dx=bearTarget.x-bearPoint.x,dz=bearTarget.y-bearPoint.y,gap=Math.hypot(dx,dz);
   const onLake=bearMode!=='entry',resting=!charging&&onLake&&gap<8&&speed<6&&dogPace<8;
   if(bearMode==='seated'&&(speed>15||dogPace>25||gap>110))bearState('rise');
@@ -1132,7 +1163,8 @@ function createPursuer(index,bear){
   }
   const presit=bearMode==='seated';
   bearSeat=mix(bearSeat,presit?1:0,1-Math.exp(-dt*(presit?3.3:5.5)));
-  const aim=guarding&&gap<8?Math.atan2(skater.x-bearPoint.x,skater.y-bearPoint.y)
+  const aim=lured&&gap<18?Math.atan2(dogPoint.x-bearPoint.x,dogPoint.y-bearPoint.y)
+   :guarding&&gap<8?Math.atan2(skater.x-bearPoint.x,skater.y-bearPoint.y)
    :resting||presit?Math.atan2(dogPoint.x-bearPoint.x,dogPoint.y-bearPoint.y):Math.atan2(dx,dz);
   const turn=angleDiff(aim,bearYaw),rate=clamp(turn*5,-3.8,3.8)*(1-bearSeat);
   bearYaw+=rate*dt;bearTurn=mix(bearTurn,rate,1-Math.exp(-dt*8));
@@ -1148,6 +1180,7 @@ function createPursuer(index,bear){
   if(resting&&bearMotion.lengthSq()<2)bearMotion.set(0,0);
   bearLast.copy(bearPoint);bearPoint.addScaledVector(bearMotion,dt);
   if(onLake)constrain(bearPoint,demo?rink:cabinSafeRink,bearMotion);
+  if(onLake&&!demo)keepOnIce(bearPoint,20);
   if(!onLake&&gap<22)bearState('chase');
   bearPace=mix(bearPace,bearLast.distanceTo(bearPoint)/dt,1-Math.exp(-dt*14));
   const together=onLake?1-smooth(220,455,bearPoint.distanceTo(skater)):0;
@@ -1158,7 +1191,7 @@ function createPursuer(index,bear){
   const targetReach=charging?(1-smooth(42,135,gap))*smooth(0,.24,bearTime):0;
   attackReach=mix(attackReach,targetReach,1-Math.exp(-dt*19));
   animateBear();
-  const intercept=exposed&&onLake&&bearTime>(hard?.65:.95);
+  const intercept=exposed&&!lured&&onLake&&bearTime>(hard?.65:.95);
   if((charging&&bearTime>=.23)||intercept){
    // Contact is at the front of the model, measured after this frame’s movement.
    const dx=skater.x-bearPoint.x,dz=skater.y-bearPoint.y;
@@ -1271,6 +1304,7 @@ function setCaptureCamera(){
 function skatingObjective(){return activeBearCount()===1?'Reach the cabin with your dog before Ron catches you.':'Dodge the bears and reach the cabin.';}
 function missionState(next){
  phase=next;stage.dataset.phase=next;delete stage.dataset.charging;
+ if(next!=='skating'){throwButton.hidden=true;fieldStatus.hidden=true;airborneStick.visible=false;fetchPhase='heel';}
  mission.textContent=next==='lost'?'GAME OVER':next==='caught'?'':next==='skating'?skatingObjective():next==='entering'?'Into the cabin…':`LEVEL ${activeBearCount()} CLEAR`;
  stage.dataset.level=activeBearCount();
  document.querySelector('#level').textContent=demo?'Demo':`Level ${level}`;
@@ -1327,11 +1361,179 @@ function enterChalet(dt){
  stepPack(dt,0);
 }
 
+// Loose branches and golden blades sit on the ice and can be collected in either direction.
+const supplies=group(scene),throwButton=document.querySelector('#throw-stick'),fieldStatus=document.querySelector('#field-status');
+const gold=new T.MeshStandardMaterial({color:0xffc451,emissive:0xffa932,emissiveIntensity:.55,metalness:.47,roughness:.3});
+const bark=new T.MeshStandardMaterial({color:0x824a29,roughness:.92});
+function branchModel(parent){
+ const branch=group(parent);
+ for(const [ax,ay,az,bx,by,bz,r] of [[-18,1,0,18,4,3,2.5],[0,2,1,10,7,-8,1.6],[-10,2,0,-17,6,6,1.2]]){
+  const dir=vec(bx-ax,by-ay,bz-az),twig=new T.Mesh(new T.CylinderGeometry(r*.64,r,dir.length(),7),bark);
+  twig.position.set((ax+bx)/2,(ay+by)/2,(az+bz)/2);twig.quaternion.setFromUnitVectors(UP,dir.normalize());branch.add(twig);
+ }
+ return branch;
+}
+const boltShape=new T.Shape();
+[[-3,21],[-14,-2],[-2,0],[-6,-18],[15,6],[3,4]].forEach(([x,y],i)=>i?boltShape.lineTo(x,y):boltShape.moveTo(x,y));
+boltShape.closePath();
+const boltGeo=new T.ExtrudeGeometry(boltShape,{depth:3,bevelThickness:1,bevelSize:1,bevelSegments:1});
+const pickups=[['branch',-67,-112],['boost',97,-176],['boost',-310,-286],['branch',302,-246]].map(([kind,x,z])=>{
+ const root=group(supplies);root.position.set(x,1,z);root.name=kind==='boost'?'Speed boost':'Loose branch';
+ const ring=new T.Mesh(new T.RingGeometry(22,25,48),new T.MeshBasicMaterial({color:kind==='boost'?0xffce70:0xe0c5a0,transparent:true,opacity:.78,depthWrite:false}));
+ ring.rotation.x=-Math.PI/2;root.add(ring);
+ const model=kind==='branch'?branchModel(root):new T.Mesh(boltGeo,gold);
+ if(kind==='boost'){root.add(model);model.position.y=27;}
+ return {kind,root,model,point:new T.Vector2(x,z)};
+});
+const airborneStick=branchModel(supplies),throwStart=new T.Vector2(),throwEnd=new T.Vector2(),alternateThrow=new T.Vector2();
+let boostTime=0,hasBranch=false,fetchPhase='heel',fetchAge=0,lureEnds=0,fieldMessage='',messageUntil=0;
+function announceField(text,duration=1.8){fieldMessage=text;messageUntil=elapsed+duration;}
+function fieldHud(){
+ const shown=!demo&&phase==='skating';
+ throwButton.hidden=!(shown&&hasBranch&&fetchPhase==='heel');
+ const boost=boostTime>0?'Speed boost · '+Math.ceil(boostTime)+'s':'';
+ const note=elapsed<messageUntil?fieldMessage:'';
+ const label=shown?[boost,note].filter(Boolean).join('  ·  '):'';
+ if(fieldStatus.textContent!==label)fieldStatus.textContent=label;
+ fieldStatus.hidden=!label;
+}
+function resetField(){
+ boostTime=0;hasBranch=false;fetchPhase='heel';fetchAge=lureEnds=messageUntil=0;airborneStick.visible=false;
+ supplies.visible=!demo;for(const item of pickups)item.root.visible=true;
+ for(const patch of fractures){patch.active=false;patch.root.visible=false;patch.uniform.z=0;}
+ iceCooldown=0;fieldHud();
+}
+function throwBranch(){
+ if(!playing||demo||phase!=='skating'||!hasBranch||fetchPhase!=='heel')return;
+ const side=(dogPoint.x-skater.x)*Math.cos(heading)-(dogPoint.y-skater.y)*Math.sin(heading)>=0?1:-1;
+ function spot(point,sign){
+  point.set(skater.x+Math.cos(heading)*sign*235+Math.sin(heading)*58,skater.y-Math.sin(heading)*sign*235+Math.cos(heading)*58);
+  constrain(point,cabinSafeRink);keepOnIce(point,18);return point.distanceToSquared(skater);
+ }
+ const first=spot(throwEnd,side),other=spot(alternateThrow,-side);
+ if(first<140*140&&other>first)throwEnd.copy(alternateThrow);
+ throwStart.copy(skater);hasBranch=false;fetchPhase='out';fetchAge=0;lureEnds=elapsed+2.7;
+ airborneStick.visible=true;airborneStick.position.set(skater.x,55,skater.y);playLakeSound('swish',.42,1.18);
+ announceField('Fetch!');fieldHud();
+}
+function updateSupplies(dt){
+ boostTime=Math.max(0,boostTime-dt);
+ for(const item of pickups){
+  if(!item.root.visible)continue;
+  if(item.kind==='boost'){item.model.position.y=27+4*Math.sin(elapsed*3);item.model.rotation.y=elapsed*2.3;}
+  if(!hasMoved||item.point.distanceToSquared(skater)>42*42)continue;
+  if(item.kind==='boost'){boostTime=3.2;playLakeSound('swish',.48,1.45);}
+  else if(!hasBranch&&fetchPhase==='heel'){hasBranch=true;announceField('Stick found');}
+  else continue;
+  item.root.visible=false;
+ }
+}
+function updateFetch(dt){
+ if(fetchPhase==='heel')return;
+ fetchAge+=dt;
+ if(fetchPhase==='out'){
+  const u=Math.min(1,fetchAge/.52);
+  airborneStick.position.set(mix(throwStart.x,throwEnd.x,u),mix(55,2,u)+66*Math.sin(Math.PI*u),mix(throwStart.y,throwEnd.y,u));
+  airborneStick.rotation.y=u*5.6;
+  if(u===1&&dogPoint.distanceToSquared(throwEnd)<32*32){
+   fetchPhase='distract';fetchAge=0;lureEnds=Math.max(lureEnds,elapsed+1.25);announceField('Dog distracting bears');
+  }else if(fetchAge>3.4){fetchPhase='return';airborneStick.visible=false;}
+ }else{
+  if(airborneStick.visible){
+   airborneStick.position.set(dogPoint.x+Math.sin(dogHeading)*28,23,dogPoint.y+Math.cos(dogHeading)*28);
+   airborneStick.rotation.y=dogHeading;
+  }
+  if(fetchPhase==='distract'&&elapsed>=lureEnds){fetchPhase='return';fetchAge=0;}
+  if(fetchPhase==='return'&&dogPoint.distanceToSquared(skater)<112*112){
+   fetchPhase='heel';airborneStick.visible=false;announceField('Dog back with you');
+  }
+ }
+}
+function distractedAt(point){
+ return (fetchPhase==='out'||fetchPhase==='distract')&&elapsed<lureEnds&&
+  Math.min(point.distanceToSquared(dogPoint),point.distanceToSquared(throwEnd))<410*410;
+}
+
+// A pair of bears loads the same sheet. Cracks spread before the sheet gives way.
+const fractureRadius=65,fractures=[];
+const holes=Array.from({length:3},()=>new T.Vector3(0,0,0));
+iceUniforms.holes={value:holes};iceUniforms.waterTime=clockUniform;
+const floeMaterial=new T.MeshStandardMaterial({color:0xaed8df,roughness:.27,metalness:.12});
+for(let n=0;n<holes.length;n++){
+ const root=group(scene),lines=[],chips=group(root);
+ for(let i=0;i<9;i++){
+  const a=TAU*(i+.13*Math.sin(i*3.7))/9;
+  const p=(a,r)=>vec(Math.cos(a)*r,1.1,Math.sin(a)*r);
+  const inner=p(a+0.21,11),elbow=p(a-.12,35),tip=p(a,78+9*Math.sin(i*5));
+  lines.push(inner,elbow,elbow,tip,elbow,p(a+.28,55));
+  const chip=new T.Mesh(new T.CylinderGeometry(6+i%4,5,2.6,3),floeMaterial);
+  chip.position.copy(p(a,fractureRadius*.89));chip.rotation.y=a;chips.add(chip);
+ }
+ const cracks=new T.LineSegments(new T.BufferGeometry().setFromPoints(lines),new T.LineBasicMaterial({color:0xc6edf0}));
+ root.add(cracks);root.visible=false;
+ fractures.push({root,cracks,chips,center:new T.Vector2(),active:false,open:false,age:0,uniform:holes[n]});
+}
+let iceCooldown=0;
+const crowdCenter=new T.Vector2();
+function updateFractures(dt){
+ iceCooldown-=dt;
+ for(const p of fractures){
+  if(!p.active)continue;
+  p.age+=dt;
+  if(!p.open){
+   p.cracks.scale.setScalar(.27+.73*smooth(0,.95,p.age));
+   if(p.age>=1.15){
+    p.open=true;p.uniform.set(p.center.x,p.center.y,fractureRadius);p.chips.visible=true;p.cracks.visible=false;
+    for(const item of pickups){
+     if(item.point.distanceToSquared(p.center)<fractureRadius**2)item.root.visible=false;
+    }
+    if(fetchPhase==='out')keepOnIce(throwEnd,20);
+    playLakeSound('impact',.78,.68,soundPan(p.center));announceField('Open water!');
+   }
+  }else{
+   const t=p.age-1.15;
+   p.chips.children.forEach((chip,i)=>{chip.position.y=1+Math.sin(t*3+i)*1.6+Math.sin(Math.min(1,t/.42)*Math.PI)*9;chip.rotation.z=.16*Math.sin(t*2+i);});
+  }
+ }
+ if(level<2||!hasMoved||iceCooldown>0)return;
+ const slot=fractures.find(p=>!p.active);
+ if(!slot)return;
+ for(let i=0;i<level;i++)for(let j=i+1;j<level;j++){
+  const a=pack[i].point,b=pack[j].point;
+  if(a.distanceToSquared(b)>204*204)continue;
+  crowdCenter.copy(a).lerp(b,.5);
+  if(shoreDist(crowdCenter.x,crowdCenter.y)>-115||crowdCenter.distanceToSquared(landing)<185*185||
+   fractures.some(p=>p.active&&p.center.distanceToSquared(crowdCenter)<190*190))continue;
+  slot.center.copy(crowdCenter);slot.active=true;slot.open=false;slot.age=0;slot.root.position.set(crowdCenter.x,0,crowdCenter.y);
+  slot.root.visible=true;slot.chips.visible=false;slot.cracks.visible=true;slot.cracks.scale.setScalar(.27);iceCooldown=4;
+  playLakeSound('edgeA',.75,.53,soundPan(crowdCenter));announceField('Ice cracking!');return;
+ }
+}
+function keepOnIce(point,margin){
+ for(const p of fractures){
+  if(!p.active||!p.open)continue;
+  const dx=point.x-p.center.x,dz=point.y-p.center.y,d=Math.hypot(dx,dz),r=fractureRadius+margin;
+  if(d<r)point.set(p.center.x+(d?dx/d:1)*r,p.center.y+(d?dz/d:0)*r);
+ }
+}
+function steerAroundWater(from,to,margin){
+ for(const p of fractures){
+  if(!p.active||!p.open)continue;
+  const dx=to.x-from.x,dz=to.y-from.y,length=Math.hypot(dx,dz);
+  if(length<1)continue;
+  const nx=dx/length,nz=dz/length,cx=p.center.x-from.x,cz=p.center.y-from.y;
+  const along=cx*nx+cz*nz,side=nx*cz-nz*cx,r=fractureRadius+margin;
+  if(along<0||along>length+r||along>r*2.4||Math.abs(side)>r)continue;
+  const sign=side>=0?1:-1;
+  to.set(p.center.x+nz*sign*(r+16),p.center.y-nx*sign*(r+16));break;
+ }
+}
+
 function clearInput(){orbit.pointer=null;keys.clear();stick.set(0,0);activePointer=null;document.querySelector('#stick').hidden=true;}
 function resetSkate(){
  resetFoley();capture=null;stopLakeSounds();missionState('skating');arrival=0;doorHinge.rotation.y=0;player.root.visible=dogRoot.visible=true;
  clearInput();elapsed=0;noticedBear=false;startledAt=-Infinity;hasMoved=false;lean=0;pushBlend=0;brakeBlend=0;stridePhase=0;markTimer=0;heading=-.46;
- skater.copy(home);follow.copy(home);velocity.set(0,0);resetPack();resetDog();
+ skater.copy(home);follow.copy(home);velocity.set(0,0);resetPack();resetDog();resetField();
  lineBirth.fill(-100);grooves.attributes.birth.needsUpdate=true;
  snowGeo.attributes.birth.array.fill(-100);snowGeo.attributes.birth.needsUpdate=true;lastBlade.fill(null);
  stage.classList.remove('started');
@@ -1357,6 +1559,7 @@ function stepSkate(dt){
  if(demo&&age>=3.45&&noticedBear)intent.copy(landing).sub(skater).clampLength(0,1);
  if(scriptedPause)intent.set(0,0);
  if(bolting&&demo)escapeDirection(age);
+ if(!demo)updateSupplies(dt);
  const strength=Math.min(1,intent.length()),braking=keys.has('Space')||scriptedPause;
  if(strength&&!hasMoved){hasMoved=true;stage.classList.add('started');}
  let speed=velocity.length(),rate=0;
@@ -1374,7 +1577,7 @@ function stepSkate(dt){
  stridePhase+=dt*TAU*mix(.62,.96,paced)*(bolting?1.5:1)*Math.min(1,pushBlend*3);
  const pushWave=Math.pow(Math.max(0,.5-.5*Math.cos(2*stridePhase-2.2)),1.15);
  if(drive){
-  const target=(bolting?435:345)*strength;
+  const target=(boostTime>0?535:bolting?435:345)*strength;
   speed+=(target-speed)*(1-Math.exp(-dt*(.94+2.85*pushWave)))+dt*10*(pushWave-.46)*paced*strength;
  }else{
   speed=Math.max(0,speed*Math.exp(-dt*(braking?4.5:.55))-dt*(braking?34:5));
@@ -1383,6 +1586,14 @@ function stepSkate(dt){
  velocity.set(Math.sin(heading)*speed,Math.cos(heading)*speed);
  skater.addScaledVector(velocity,dt);constrain(skater,rink,velocity);
  speed=velocity.length();
+ if(!demo&&hasMoved){
+  updateFractures(dt);
+  if(fractures.some(p=>p.active&&p.open&&skater.distanceToSquared(p.center)<(fractureRadius-6)**2)){
+   clearInput();velocity.set(0,0);playLakeSound('impact',.76,.72);missionState('lost');
+   mission.textContent='GAME OVER · Broken ice';playLakeSound('loss');return;
+  }
+  updateFetch(dt);fieldHud();
+ }
  // Bank to balance the lateral acceleration. Both the sign and magnitude follow the actual turn.
  const bank=clamp(Math.atan(speed*rate/580),-.57,.57);
  lean=mix(lean,bank,1-Math.exp(-dt*5.7));
@@ -1546,6 +1757,7 @@ document.querySelector('#again').onclick=()=>{
  if(phase==='sheltered'&&!demo)level++;
  demo=false;playing=true;restart();buttons();if(soundOn)sound?.resume();canvas.focus({preventScroll:true});};
 pauseButton.onclick=togglePlay;muteButton.onclick=toggleSound;document.querySelector('#replay').onclick=()=>{if(!playing)togglePlay();restart();};modeButton.onclick=mode;
+throwButton.onclick=()=>{throwBranch();canvas.focus({preventScroll:true});};
 function keyFor(e){const aliases={z:'KeyW',w:'KeyW',a:'KeyA',q:'KeyA',s:'KeyS',d:'KeyD'};return aliases[e.key.toLowerCase()]||e.code;}
 function movement(k){return ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD','Space'].includes(k);}
 document.addEventListener('keydown',e=>{
@@ -1556,6 +1768,7 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();if(playing&&phase==='skating'){if(demo){demo=false;restart();buttons();}keys.add(k);canvas.focus({preventScroll:true});}return;
  }
  if(e.repeat)return;
+ if(k==='KeyF'){e.preventDefault();throwBranch();return;}
  if(k==='KeyP'||k==='Escape'){e.preventDefault();togglePlay();}else if(k==='KeyR')restart();else if(k==='KeyM')toggleSound();
 });
 document.addEventListener('keyup',e=>keys.delete(keyFor(e)));

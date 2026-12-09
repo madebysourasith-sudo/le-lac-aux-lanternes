@@ -8,4 +8,6 @@ Utilise les flèches, WASD ou ZQSD pour patiner. Espace freine. Glisse la souris
 
 Chaque passage au chalet débloque le niveau suivant et ajoute un ours. Dès le premier niveau, Ron anticipe ta trajectoire. Au niveau 2, un deuxième ours garde la rive du chalet. Au niveau 3, deux ours entrent par des côtés opposés pendant que le garde surveille l’arrivée. Tu peux feinter en changeant de direction après leur engagement. Si tu perds, tu peux réessayer le même niveau.
 
+Ramasse un éclair doré pour accélérer pendant un peu plus de trois secondes. Patine sur une branche, puis appuie sur **F** ou sur **Throw stick** pour la lancer. Le chien va la chercher, attire les ours à proximité et revient te suivre. Quand deux ours se rapprochent sur la glace, des fissures annoncent un trou. Contourne l’eau libre pour rejoindre le chalet.
+
 Le jeu tient dans `index.html` et fonctionne aussi en ouvrant le fichier localement dans un navigateur compatible WebGL. Les effets sonores ont été créés avec [Earshot](https://github.com/Leonxlnx/earshot).
