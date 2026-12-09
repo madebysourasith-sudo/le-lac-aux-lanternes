@@ -1636,7 +1636,8 @@ function skatingObjective(){return activeBearCount()===1?'Reach the cabin with y
 // the player starts at level one so another player cannot inherit its progress.
 const nameInput=document.getElementById('player-name');
 const storagePrefix='hibernate.records.v1.';
-const endpoint=document.querySelector('meta[name="game-records-api"]')?.content || '/api/record';
+const localPreview=['127.0.0.1','localhost','[::1]'].includes(location.hostname);
+const endpoint=localPreview?'/api/record':(document.querySelector('meta[name="game-records-api"]')?.content || '/api/record');
 const canConnect=location.protocol==='http:' || location.protocol==='https:';
 const pending=new Map();
 let playerName='',runId='',selectedOnce=false,recordOnline=null,sharedRecord=null,sending=false,syncAgain=false;
