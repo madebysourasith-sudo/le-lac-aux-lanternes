@@ -4,7 +4,7 @@ Un jeu de patinage en 3D. Rejoins le chalet avec ton chien avant que les ours te
 
 [Jouer dans le navigateur](https://madebysourasith-sudo.github.io/le-lac-aux-lanternes/)
 
-Entre un pseudo pour participer au record commun, ou laisse le champ vide pour jouer en invité. Le record correspond au plus haut niveau **terminé**. En cas d’égalité, le premier joueur à avoir terminé ce niveau garde le record. Le menu et l’écran de fin de niveau affichent le pseudo à battre.
+Entre un pseudo pour participer au record commun, ou laisse le champ vide pour jouer en invité. Le record correspond au plus haut niveau **terminé**. En cas d’égalité, le premier joueur à avoir terminé ce niveau garde le record. À l’accueil, dans le menu pause ou après une manche, clique sur **Top 10** pour voir les dix meilleurs pseudos et leur plus haut niveau réussi.
 
 Choisis Maya, Eli ou Jo, puis Maple ou Koda. Clique sur **Start skating** pour entrer sur la glace.
 

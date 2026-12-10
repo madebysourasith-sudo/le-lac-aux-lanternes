@@ -1,6 +1,13 @@
 const game = 'https://madebysourasith-sudo.github.io/le-lac-aux-lanternes/';
 const publicOrigin = new URL(game).origin;
 const best = 'SELECT name, cleared AS level FROM rink_runs ORDER BY cleared DESC, updated LIMIT 1';
+const topTen = `SELECT r.name, r.cleared AS level
+FROM rink_runs AS r
+WHERE r.run = (
+    SELECT p.run FROM rink_runs AS p WHERE p.name = r.name
+    ORDER BY p.cleared DESC, p.updated ASC LIMIT 1
+)
+ORDER BY r.cleared DESC, r.updated ASC LIMIT 10`;
 const nextStamp = 'COALESCE((SELECT MAX(updated) FROM rink_runs), 0) + 1';
 
 export default {
@@ -20,7 +27,13 @@ export default {
     if (origin) headers['Access-Control-Allow-Origin'] = origin;
     const json = (data, status = 200) => Response.json(data, {status, headers});
     if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers});
-    if (request.method === 'GET') return json({record: await env.DB.prepare(best).first()});
+    if (request.method === 'GET') {
+      if (url.searchParams.get('top') === '10') {
+        const {results: leaders} = await env.DB.prepare(topTen).all();
+        return json({record: leaders[0] ?? null, leaders});
+      }
+      return json({record: await env.DB.prepare(best).first()});
+    }
     if (request.method !== 'POST') return json({}, 405);
     if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({}, 415);
     if (Number(request.headers.get('Content-Length')) > 1024) return json({}, 413);

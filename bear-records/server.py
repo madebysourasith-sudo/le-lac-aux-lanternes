@@ -9,10 +9,18 @@ import uuid
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 PUBLIC_ORIGIN = "https://madebysourasith-sudo.github.io"
 RECORD = "SELECT name, cleared FROM runs ORDER BY cleared DESC, updated ASC, rowid ASC LIMIT 1"
+
+TOP_TEN = """SELECT r.name, r.cleared AS level
+FROM runs AS r
+WHERE r.run = (
+    SELECT p.run FROM runs AS p WHERE p.name = r.name
+    ORDER BY p.cleared DESC, p.updated ASC LIMIT 1
+)
+ORDER BY r.cleared DESC, r.updated ASC LIMIT 10"""
 
 
 def get_record(db):
@@ -74,7 +82,11 @@ class GameHandler(BaseHTTPRequestHandler):
             if not self.allowed():
                 return self.reply(403)
             with closing(sqlite3.connect(self.server.database)) as db:
-                self.reply(200, {"record": get_record(db)})
+                if parse_qs(urlsplit(self.path).query).get("top") == ["10"]:
+                    leaders = [{"name": name, "level": level} for name, level in db.execute(TOP_TEN)]
+                    self.reply(200, {"record": leaders[0] if leaders else None, "leaders": leaders})
+                else:
+                    self.reply(200, {"record": get_record(db)})
         elif path in ("/", "/index.html"):
             with self.server.game.open("rb") as page:
                 self.send_response(200)
@@ -121,6 +133,7 @@ if __name__ == "__main__":
         db.execute("CREATE TABLE IF NOT EXISTS runs(run TEXT PRIMARY KEY, name TEXT NOT NULL, cleared INTEGER NOT NULL, updated INTEGER NOT NULL)")
         db.execute("CREATE INDEX IF NOT EXISTS best_run ON runs(cleared DESC, updated ASC)")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS update_order ON runs(updated)")
+        db.execute("CREATE INDEX IF NOT EXISTS player_best ON runs(name, cleared DESC, updated ASC)")
     server = ThreadingHTTPServer((opt.host, opt.port), GameHandler)
     server.allowed_origins = set(opt.origin) | {f"http://{host}:{server.server_port}" for host in (opt.host, "localhost", "127.0.0.1")}
     server.database, server.game = opt.db, opt.game
